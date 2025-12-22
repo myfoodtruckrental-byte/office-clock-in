@@ -6,52 +6,18 @@
     <title>Office Attendance</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        body { 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
-            text-align: center; 
-            padding: 20px; 
-            background-color: #f0f2f5; 
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            height: 80vh;
-        }
-        .card { 
-            background: white; 
-            padding: 40px 20px; 
-            border-radius: 20px; 
-            box-shadow: 0 10px 25px rgba(0,0,0,0.1); 
-        }
-        h2 { color: #333; margin-bottom: 10px; }
-        p { color: #666; margin-bottom: 30px; }
-        button { 
-            padding: 18px 35px; 
-            font-size: 18px; 
-            font-weight: bold;
-            background: #0088cc; 
-            color: white; 
-            border: none; 
-            border-radius: 12px; 
-            cursor: pointer;
-            width: 100%;
-            transition: background 0.3s;
-        }
-        button:active { background: #006699; }
-        #status { 
-            margin-top: 25px; 
-            font-weight: 600;
-            min-height: 24px;
-        }
-        .loader {
-            border: 4px solid #f3f3f3;
-            border-top: 4px solid #3498db;
-            border-radius: 50%;
-            width: 30px;
-            height: 30px;
-            animation: spin 2s linear infinite;
-            display: none;
-            margin: 20px auto;
-        }
+        body { font-family: sans-serif; text-align: center; padding: 20px; background-color: #f0f2f5; display: flex; flex-direction: column; justify-content: center; height: 90vh; }
+        .card { background: white; padding: 30px 20px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        
+        /* Toggle Switch Styling */
+        .mode-selector { display: flex; justify-content: center; background: #eee; border-radius: 10px; padding: 5px; margin-bottom: 25px; }
+        .mode-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .active-in { background: #28a745 !important; color: white; }
+        .active-out { background: #dc3545 !important; color: white; }
+        
+        button#main-btn { padding: 18px; font-size: 18px; font-weight: bold; background: #0088cc; color: white; border: none; border-radius: 12px; width: 100%; cursor: pointer; }
+        #status { margin-top: 20px; font-weight: bold; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; display: none; margin: 10px auto; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
@@ -59,9 +25,13 @@
 
     <div class="card">
         <h2>Batu Caves Office</h2>
-        <p>Confirm your location to clock in/out</p>
         
-        <button id="btn" onclick="getLocation()">Confirm Attendance</button>
+        <div class="mode-selector">
+            <button id="btnIn" class="mode-btn active-in" onclick="setMode('IN')">CLOCK IN</button>
+            <button id="btnOut" class="mode-btn" onclick="setMode('OUT')">CLOCK OUT</button>
+        </div>
+
+        <button id="main-btn" onclick="getLocation()">Submit Attendance</button>
         
         <div id="loader" class="loader"></div>
         <p id="status"></p>
@@ -69,64 +39,47 @@
 
     <script>
         const tg = window.Telegram.WebApp;
-        tg.expand(); // Make the app take up the full Telegram screen
+        tg.expand();
+        let currentMode = 'IN';
 
-        // 1. YOUR GOOGLE SCRIPT URL GOES HERE
-        const scriptURL = "https://script.google.com/macros/s/AKfycbzhYOuO1Zpan86mp_wT5gA9NVOdpbmaBlEwdr4UI5ZL7LOhvbxt5GuLWJCSQV3u7wOhfQ/exec";
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('btnIn').className = mode === 'IN' ? 'mode-btn active-in' : 'mode-btn';
+            document.getElementById('btnOut').className = mode === 'OUT' ? 'mode-btn active-out' : 'mode-btn';
+        }
+
+        const scriptURL = "YOUR_GOOGLE_SCRIPT_URL";
 
         function getLocation() {
             const statusText = document.getElementById('status');
-            const btn = document.getElementById('btn');
             const loader = document.getElementById('loader');
+            const mainBtn = document.getElementById('main-btn');
 
-            statusText.innerText = "Checking GPS...";
-            statusText.style.color = "#666";
-            btn.style.display = "none";
+            statusText.innerText = "Verifying Location...";
             loader.style.display = "block";
-            
+            mainBtn.style.disabled = true;
+
             navigator.geolocation.getCurrentPosition((pos) => {
                 const payload = {
-                    name: tg.initDataUnsafe.user ? tg.initDataUnsafe.user.first_name : "Unknown User",
+                    name: tg.initDataUnsafe.user ? tg.initDataUnsafe.user.first_name : "Unknown",
                     userId: tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : "N/A",
                     lat: pos.coords.latitude,
-                    lon: pos.coords.longitude
+                    lon: pos.coords.longitude,
+                    mode: currentMode // Sending IN or OUT
                 };
 
-                // Sending data to Google Sheets
-                fetch(scriptURL, {
-                    method: 'POST',
-                    body: JSON.stringify(payload)
-                })
+                fetch(scriptURL, { method: 'POST', body: JSON.stringify(payload) })
                 .then(res => res.json())
                 .then(data => {
                     loader.style.display = "none";
-                    if (data.success) {
-                        statusText.style.color = "green";
-                        statusText.innerText = "✅ " + data.message;
-                        // Close the app automatically after 3 seconds on success
-                        setTimeout(() => tg.close(), 3000);
-                    } else {
-                        statusText.style.color = "red";
-                        statusText.innerText = "❌ " + data.message;
-                        btn.style.display = "block"; // Let them try again
-                        btn.innerText = "Try Again";
-                    }
-                })
-                .catch(err => {
-                    loader.style.display = "none";
-                    btn.style.display = "block";
-                    statusText.innerText = "Error connecting to server.";
-                    console.error(err);
+                    statusText.style.color = data.success ? "green" : "red";
+                    statusText.innerText = data.message;
+                    if (data.success) setTimeout(() => tg.close(), 2500);
                 });
-
             }, (err) => {
                 loader.style.display = "none";
-                btn.style.display = "block";
-                statusText.style.color = "red";
-                statusText.innerText = "❌ Please enable Location/GPS access.";
-            }, {
-                enableHighAccuracy: true // Forces the phone to use GPS for better accuracy
-            });
+                statusText.innerText = "Please enable GPS.";
+            }, { enableHighAccuracy: true });
         }
     </script>
 </body>
